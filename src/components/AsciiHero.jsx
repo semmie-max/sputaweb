@@ -214,7 +214,7 @@ window.addEventListener("resize", onResize);
   ];
 
   return (
-    <section className="relative h-dvh w-full overflow-hidden">
+    <section className="relative h-dvh w-full overflow-hidden bg-[#0a0a0a]">
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
 
       <header
