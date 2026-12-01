@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 const WORD = "sPutta";
 const RAMP = " .-:+=T*F34%R#@";
+const CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 const RADIUS = 140;
 const APP_URL = "https://semmie-max.github.io/sPuta";
 
@@ -116,7 +117,7 @@ let blips = [];
         );
       }
             // random background blips
-      if (blips.length < 14 && Math.random() < 0.08) {
+      if (blips.length < 30 && Math.random() < 0.15) {
         blips.push({
           col: Math.floor(Math.random() * cols),
           row: Math.floor(Math.random() * rows),
