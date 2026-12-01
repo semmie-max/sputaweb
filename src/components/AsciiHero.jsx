@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-const WORD = "sPutta";
+const WORD = "Ahaaaa";
 const RAMP = " .-:+=T*F34%R#@";
 const CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 const RADIUS = 140;
