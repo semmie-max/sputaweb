@@ -30,7 +30,7 @@ export default function AsciiHero() {
       canvas.height = h * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      cols = w < 1200 ? 110 : 220;
+      cols = w < 700 ? 64 : w < 1200 ? 110 : 220;
       cell = w / cols;
       rows = Math.ceil(h / cell);
       acc = new Float32Array(cols * rows);
@@ -39,7 +39,10 @@ export default function AsciiHero() {
       off.width = w;
       off.height = h;
       const octx = off.getContext("2d");
-      const fontSize = Math.min(w / (w < 700 ? 3.6 : 4.2), h * 0.5);
+      octx.font = `900 100px "Unbounded", sans-serif`;
+      const measured = octx.measureText(WORD).width;
+      const maxW = w * (w < 700 ? 0.92 : 0.78);
+      const fontSize = Math.min((100 * maxW) / measured, h * 0.4);
       octx.fillStyle = "#fff";
       octx.font = `900 ${fontSize}px "Unbounded", sans-serif`;
       octx.textAlign = "center";
