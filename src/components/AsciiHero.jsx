@@ -21,6 +21,7 @@ export default function AsciiHero() {
     let expected = 1;
     let raf;
     let cancelled = false;
+let blips = [];
 
     function build() {
       const dpr = window.devicePixelRatio || 1;
@@ -114,6 +115,38 @@ export default function AsciiHero() {
           row * cell + cell / 2
         );
       }
+            // random background blips
+      if (blips.length < 14 && Math.random() < 0.08) {
+        blips.push({
+          col: Math.floor(Math.random() * cols),
+          row: Math.floor(Math.random() * rows),
+          bw: 1 + Math.floor(Math.random() * 5),
+          bh: 1 + Math.floor(Math.random() * 3),
+          born: t,
+          life: 1.5 + Math.random() * 2.5,
+          seed: Math.random() * 1000,
+        });
+      }
+      blips = blips.filter((b) => t - b.born < b.life);
+      for (const b of blips) {
+        const age = (t - b.born) / b.life;
+        ctx.globalAlpha = Math.sin(age * Math.PI) * 0.8;
+        for (let j = 0; j < b.bh; j++) {
+          for (let k = 0; k < b.bw; k++) {
+            const n = Math.sin(b.seed + k * 12.9 + j * 78.2 + t * 6) * 43758.5;
+            const r = n - Math.floor(n);
+            if (r < 0.35) continue;
+            const ch = RAMP[2 + Math.floor(r * (RAMP.length - 2))];
+            ctx.fillText(
+              ch,
+              (b.col + k) * cell + cell / 2,
+              (b.row + j) * cell + cell / 2
+            );
+          }
+        }
+      }
+      ctx.globalAlpha = 1;
+
       raf = requestAnimationFrame(draw);
     }
 
