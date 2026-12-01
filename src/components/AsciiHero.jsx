@@ -41,8 +41,8 @@ export default function AsciiHero() {
       const octx = off.getContext("2d");
       octx.font = `900 100px "Unbounded", sans-serif`;
       const measured = octx.measureText(WORD).width;
-      const maxW = w * (w < 700 ? 0.92 : 0.78);
-      const fontSize = Math.min((100 * maxW) / measured, h * 0.4);
+      const maxW = w * (w < 700 ? 0.94 : 0.78);
+      const fontSize = Math.min((100 * maxW) / measured, h * 0.3);
       octx.fillStyle = "#fff";
       octx.font = `900 ${fontSize}px "Unbounded", sans-serif`;
       octx.textAlign = "center";
@@ -146,7 +146,13 @@ export default function AsciiHero() {
     window.addEventListener("touchstart", onTouch, { passive: true });
     window.addEventListener("touchmove", onTouch, { passive: true });
     window.addEventListener("touchend", onLeave);
-    window.addEventListener("resize", build);
+    let lastW = window.innerWidth;
+function onResize() {
+  if (window.innerWidth === lastW) return;
+  lastW = window.innerWidth;
+  build();
+}
+window.addEventListener("resize", onResize);
 
     return () => {
       cancelled = true;
@@ -155,7 +161,7 @@ export default function AsciiHero() {
       window.removeEventListener("touchstart", onTouch);
       window.removeEventListener("touchmove", onTouch);
       window.removeEventListener("touchend", onLeave);
-      window.removeEventListener("resize", build);
+      window.removeEventListener("resize", onResize);
     };
   }, []);
 

@@ -13,3 +13,14 @@ body {
   font-family: "Martian Mono", monospace;
   color: #fff;
 }
+
+html,
+body {
+  margin: 0;
+  overflow-x: hidden;
+  background: #000;
+}
+
+canvas {
+  display: block;
+}
