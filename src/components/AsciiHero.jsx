@@ -110,12 +110,16 @@ let blips = [];
         const b = Math.min(1, v / expected);
         const shimmer = 0.85 + 0.15 * Math.sin(t * 1.2 + col * 0.3 + row * 0.5);
         const idx = Math.max(2, Math.round(b * shimmer * last));
+        const fn = Math.sin(col * 12.9 + row * 78.2 + t * 6) * 43758.5;
+        const fr = fn - Math.floor(fn);
+        ctx.globalAlpha = 0.35 + 0.65 * b;
         ctx.fillText(
-          RAMP[idx],
+          CHARS[Math.floor(fr * CHARS.length)],
           col * cell + cell / 2,
           row * cell + cell / 2
         );
       }
+      ctx.globalAlpha = 1;
             // random background blips
       if (blips.length < 30 && Math.random() < 0.15) {
         blips.push({
