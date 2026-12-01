@@ -1,0 +1,251 @@
+import { useEffect, useRef, useState } from "react";
+
+const WORD = "sPutta";
+const RAMP = " .-:+=T*F34%R#@";
+const RADIUS = 140;
+const APP_URL = "https://semmie-max.github.io/sPuta";
+
+export default function AsciiHero() {
+  const canvasRef = useRef(null);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext("2d");
+    const mouse = { x: -9999, y: -9999 };
+    let parts = [];
+    let acc = null;
+    let cols = 0;
+    let rows = 0;
+    let cell = 8;
+    let expected = 1;
+    let raf;
+    let cancelled = false;
+
+    function build() {
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      cols = w < 1200 ? 110 : 220;
+      cell = w / cols;
+      rows = Math.ceil(h / cell);
+      acc = new Float32Array(cols * rows);
+
+      const off = document.createElement("canvas");
+      off.width = w;
+      off.height = h;
+      const octx = off.getContext("2d");
+      const fontSize = Math.min(w / (w < 700 ? 3.6 : 4.2), h * 0.5);
+      octx.fillStyle = "#fff";
+      octx.font = `900 ${fontSize}px "Unbounded", sans-serif`;
+      octx.textAlign = "center";
+      octx.textBaseline = "middle";
+      octx.fillText(WORD, w / 2, h / 2);
+      const data = octx.getImageData(0, 0, w, h).data;
+
+      const step = Math.max(2, Math.round(cell / 2.2));
+      expected = (cell / step) * (cell / step);
+      parts = [];
+      for (let y = 0; y < h; y += step) {
+        for (let x = 0; x < w; x += step) {
+          if (data[(y * w + x) * 4 + 3] > 128) {
+            const hx = x + Math.random() * step;
+            const hy = y + Math.random() * step;
+            parts.push({ hx, hy, x: hx, y: hy, vx: 0, vy: 0 });
+          }
+        }
+      }
+    }
+
+    function draw() {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      const t = performance.now() / 1000;
+      ctx.clearRect(0, 0, w, h);
+      acc.fill(0);
+
+      for (const p of parts) {
+        const dx = p.x - mouse.x;
+        const dy = p.y - mouse.y;
+        const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+        if (dist < RADIUS) {
+          const f = (RADIUS - dist) / RADIUS;
+          p.vx += (dx / dist) * f * 3;
+          p.vy += (dy / dist) * f * 3;
+        }
+        p.vx += (p.hx - p.x) * 0.05;
+        p.vy += (p.hy - p.y) * 0.05;
+        p.vx *= 0.85;
+        p.vy *= 0.85;
+        p.x += p.vx;
+        p.y += p.vy;
+
+        const cx = Math.floor(p.x / cell);
+        const cy = Math.floor(p.y / cell);
+        if (cx >= 0 && cx < cols && cy >= 0 && cy < rows) {
+          acc[cy * cols + cx] += 1;
+        }
+      }
+
+      ctx.fillStyle = "#fff";
+      ctx.font = `bold ${cell * 1.2}px monospace`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const last = RAMP.length - 1;
+
+      for (let i = 0; i < acc.length; i++) {
+        const v = acc[i];
+        if (v === 0) continue;
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        const b = Math.min(1, v / expected);
+        const shimmer = 0.85 + 0.15 * Math.sin(t * 1.2 + col * 0.3 + row * 0.5);
+        const idx = Math.max(2, Math.round(b * shimmer * last));
+        ctx.fillText(
+          RAMP[idx],
+          col * cell + cell / 2,
+          row * cell + cell / 2
+        );
+      }
+      raf = requestAnimationFrame(draw);
+    }
+
+    function onMove(e) {
+      const r = canvas.getBoundingClientRect();
+      mouse.x = e.clientX - r.left;
+      mouse.y = e.clientY - r.top;
+    }
+
+    function onTouch(e) {
+      const t = e.touches[0];
+      if (t) onMove(t);
+    }
+
+    function onLeave() {
+      mouse.x = -9999;
+      mouse.y = -9999;
+    }
+
+    Promise.all([
+      document.fonts.load('900 100px "Unbounded"'),
+      document.fonts.load('12px "Martian Mono"'),
+    ]).then(() => {
+      if (cancelled) return;
+      build();
+      draw();
+    });
+
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("touchstart", onTouch, { passive: true });
+    window.addEventListener("touchmove", onTouch, { passive: true });
+    window.addEventListener("touchend", onLeave);
+    window.addEventListener("resize", build);
+
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("touchstart", onTouch);
+      window.removeEventListener("touchmove", onTouch);
+      window.removeEventListener("touchend", onLeave);
+      window.removeEventListener("resize", build);
+    };
+  }, []);
+
+  const label = "text-[11px] uppercase leading-4 tracking-wide";
+  const logo = "text-2xl font-black normal-case tracking-tight font-['Unbounded']";
+  const links = [
+    { text: "Features", href: "#features" },
+    { text: "How it works", href: "#how" },
+    { text: "Contact", href: "#contact" },
+    { text: "Try sPutta", href: APP_URL },
+  ];
+
+  return (
+    <section className="relative h-dvh w-full overflow-hidden">
+      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
+
+      <header
+        className={`absolute inset-x-0 top-0 z-40 grid grid-cols-2 items-center px-4 py-4 md:grid-cols-[1fr_auto_1fr] md:px-6 ${label}`}
+      >
+        {/* left: logo */}
+        <a href="#" className={`${logo} justify-self-start`}>
+          sPutta
+        </a>
+
+        {/* center: nav links (laptop) */}
+        <nav className="hidden items-center gap-10 md:flex">
+          <a href="#features" className="hover:underline">
+            Features
+          </a>
+          <a href="#how" className="hover:underline">
+            How it works
+          </a>
+          <a href="#contact" className="hover:underline">
+            Contact
+          </a>
+        </nav>
+
+        {/* right: CTA (laptop) */}
+        <a
+          href={APP_URL}
+          className="hidden justify-self-end rounded-full bg-white px-5 py-2 text-black transition hover:bg-white/80 md:block"
+        >
+          Try sPutta
+        </a>
+
+        {/* hamburger (mobile) */}
+        <button
+          onClick={() => setOpen(true)}
+          aria-label="Open menu"
+          className="flex h-8 w-8 flex-col items-end justify-center gap-[6px] justify-self-end md:hidden"
+        >
+          <span className="block h-[2px] w-7 bg-white" />
+          <span className="block h-[2px] w-5 bg-white" />
+        </button>
+      </header>
+
+      <div
+        className={`pointer-events-none absolute bottom-4 left-4 right-4 md:left-[58%] md:right-auto md:max-w-[36%] ${label}`}
+      >
+        sPutta is an AI explainer that breaks hard topics into steps you can
+        follow, shaped around how you learn best.
+      </div>
+
+      {/* mobile menu: slides up from the bottom */}
+      <div
+        aria-hidden={!open}
+        className={`absolute inset-0 z-50 flex flex-col bg-black p-4 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] md:hidden ${label} ${
+          open ? "translate-y-0" : "pointer-events-none translate-y-full"
+        }`}
+      >
+        <div className="flex items-start justify-between">
+          <span className={logo}>sPutta</span>
+          <button
+            onClick={() => setOpen(false)}
+            aria-label="Close menu"
+            className="pt-2 text-sm uppercase"
+          >
+            Close
+          </button>
+        </div>
+        <nav className="mt-16 flex flex-col gap-6">
+          {links.map((l) => (
+            <a
+              key={l.text}
+              href={l.href}
+              onClick={() => setOpen(false)}
+              className="text-4xl uppercase"
+            >
+              {l.text}
+            </a>
+          ))}
+        </nav>
+      </div>
+    </section>
+  );
+}
