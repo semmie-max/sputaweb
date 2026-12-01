@@ -204,7 +204,8 @@ window.addEventListener("resize", onResize);
   const links = [
     { text: "Features", href: "#features" },
     { text: "How it works", href: "#how" },
-    { text: "Contact", href: "#contact" },
+    { text: "Explore", href: "#explore" },
+    { text: "About", href: "#about" },
     { text: "Try sPutta", href: APP_URL },
   ];
 
@@ -228,8 +229,11 @@ window.addEventListener("resize", onResize);
           <a href="#how" className="hover:underline">
             How it works
           </a>
-          <a href="#contact" className="hover:underline">
-            Contact
+          <a href="#explore" className="hover:underline">
+            Explore
+          </a>
+          <a href="#about" className="hover:underline">
+            About
           </a>
         </nav>
 
