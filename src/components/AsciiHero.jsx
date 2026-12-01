@@ -259,8 +259,7 @@ window.addEventListener("resize", onResize);
       <div
         className={`pointer-events-none absolute bottom-4 left-4 right-4 md:left-[58%] md:right-auto md:max-w-[36%] ${label}`}
       >
-        sPutta is an AI explainer that breaks hard topics into steps you can
-        follow, shaped around how you learn best.
+        Some things just need a better explanation. Turn confusing concepts into simple ideas, explore familiar examples and learn at your own pace. No pressure to think like everyone else, just a better way to make things click.
       </div>
 
       {/* mobile menu: slides up from the bottom */}
