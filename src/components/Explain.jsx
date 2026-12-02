@@ -9,7 +9,7 @@ export default function Explain() {
   return (
     <section
       id="how"
-      className="sticky top-0 min-h-dvh w-full bg-[#0a0a0a] px-6 py-24 md:px-10"
+      className="w-full bg-[#0a0a0a] px-6 pb-4 pt-16 md:px-10 md:pb-4 md:pt-20"
     >
       <div className="mx-auto w-full max-w-4xl">
         <h2 className="ml-auto max-w-[36rem] text-right font-['Unbounded'] text-[clamp(1.5rem,4.2vw,3.5rem)] font-black uppercase leading-[1.05] tracking-tight">

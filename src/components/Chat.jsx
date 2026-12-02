@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import AsciiBackground from "./AsciiBackground";
 
 /* ---------- EDIT THESE ---------- */
 const QUESTION = "Solve y'' + 4y' + 13y = 0, y(0) = 2, y'(0) = -1";
@@ -29,25 +30,39 @@ const REPLY = [
   { t: "ans", x: "Answer: y = e^(−2x) (2 cos 3x + sin 3x)" },
 ];
 
-const QUESTION_MS = 140; // time per typed word in the question
-const WORD_MS = 45; // time per reply word
-const EXPAND_MS = 850; // wait for the window to open before the dots show
-const THINK_MS = 1300; // dots before the reply starts
+const BG_OPACITY = 0.75; // 1 = full strength, lower = quieter background
+const SCROLL_VH = 400; // how much scrolling the whole animation takes (bigger = slower)
 
-/* Sounds */
+/* Where each moment happens, from 0 (top) to 1 (end of the scroll) */
+const T = {
+  typeEnd: 0.15, // question finished typing
+  sendAt: 0.17, // send button pressed
+  thinkAt: 0.19, // dots start
+  replyAt: 0.26, // window opens, answer starts
+  replyEnd: 0.92, // answer finished
+};
+
+/* Sounds (always on) */
 let actx = null;
-let muted = false;
+let master = null;
 
 function unlockAudio() {
   if (!actx) {
     const A = window.AudioContext || window.webkitAudioContext;
-    if (A) actx = new A();
+    if (A) {
+      actx = new A();
+      const comp = actx.createDynamicsCompressor();
+      master = actx.createGain();
+      master.gain.value = 1.8; // overall loudness
+      master.connect(comp);
+      comp.connect(actx.destination);
+    }
   }
   if (actx && actx.state === "suspended") actx.resume();
 }
 
 function tone({ f = 800, f2, dur = 0.05, type = "square", vol = 0.05, delay = 0 }) {
-  if (muted || !actx || actx.state !== "running") return;
+  if (!actx || actx.state !== "running") return;
   const t = actx.currentTime + delay;
   const o = actx.createOscillator();
   const g = actx.createGain();
@@ -57,27 +72,43 @@ function tone({ f = 800, f2, dur = 0.05, type = "square", vol = 0.05, delay = 0 
   g.gain.setValueAtTime(vol, t);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g);
-  g.connect(actx.destination);
+  g.connect(master || actx.destination);
   o.start(t);
   o.stop(t + dur + 0.02);
 }
 
-const playKey = () =>
-  tone({ f: 1400 + Math.random() * 500, f2: 500, dur: 0.035, type: "square", vol: 0.03 });
 const playSend = () => {
-  tone({ f: 500, f2: 900, dur: 0.12, type: "sine", vol: 0.08 });
-  tone({ f: 900, f2: 1400, dur: 0.12, type: "sine", vol: 0.06, delay: 0.08 });
+  tone({ f: 500, f2: 900, dur: 0.14, type: "sine", vol: 0.6 });
+  tone({ f: 900, f2: 1400, dur: 0.14, type: "sine", vol: 0.5, delay: 0.08 });
 };
 const playReply = () => {
-  tone({ f: 660, dur: 0.18, type: "sine", vol: 0.07 });
-  tone({ f: 990, dur: 0.28, type: "sine", vol: 0.06, delay: 0.1 });
+  tone({ f: 660, dur: 0.2, type: "sine", vol: 0.6 });
+  tone({ f: 990, dur: 0.3, type: "sine", vol: 0.5, delay: 0.1 });
 };
-const playWord = () => tone({ f: 2200, dur: 0.02, type: "sine", vol: 0.012 });
+const playWord = () => tone({ f: 1800, dur: 0.03, type: "sine", vol: 0.25 });
 /* -------------------------------- */
 
 const BLOCKS = REPLY.map((b) => ({ ...b, words: b.x.split(" ") }));
 const TOTAL = BLOCKS.reduce((n, b) => n + b.words.length, 0);
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const QW = QUESTION.split(" ");
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+
+function derive(p) {
+  const sent = p >= T.sendAt;
+  const typedN = p > 0 ? Math.ceil(clamp(p / T.typeEnd) * QW.length) : 0;
+  const open = p >= T.replyAt;
+  return {
+    typedN,
+    sent,
+    typed: sent ? "" : QW.slice(0, typedN).join(" "),
+    typing: p > 0 && !sent,
+    pressing: p >= T.sendAt && p < T.sendAt + 0.015,
+    thinking: p >= T.thinkAt && p < T.replyAt,
+    open,
+    shown: open ? Math.ceil(clamp((p - T.replyAt) / (T.replyEnd - T.replyAt)) * TOTAL) : 0,
+    done: p >= T.replyEnd,
+  };
+}
 const ico = (p = {}) => ({
   width: 15,
   height: 15,
@@ -105,32 +136,30 @@ function renderReply(shown) {
 }
 
 const CSS = `
-.sp-sec{position:relative;z-index:10;min-height:100dvh;background:#0a0a0a;padding:40px 16px;display:flex;align-items:center;justify-content:center;
-  border-top:1px solid rgba(255,255,255,.14);border-radius:32px 32px 0 0;box-shadow:0 -40px 80px rgba(0,0,0,.7)}
+.sp-sec{position:relative;background:#0a0a0a}
+.sp-stick{position:sticky;top:0;height:100dvh;overflow:hidden;padding:0 16px;display:flex;align-items:center;justify-content:center}
 .sp-win{--bg:#0e0e0d;--surface:#161614;--surface2:#1e1e1b;--border:#2a2a26;--border2:#383834;--text:#e8e4d8;--muted:#6b6860;--faint:#3a3a36;--green:#a8cc5a;--green-dim:#2a3318;
   font-family:'Syne',sans-serif;font-size:14px;line-height:1.6;color:var(--text);
-  width:100%;max-width:780px;display:flex;flex-direction:column;overflow:hidden;
-  background:transparent;border:1px solid transparent;border-radius:22px;-webkit-font-smoothing:antialiased;
-  transition:background .5s,border-color .5s,box-shadow .5s}
+  width:100%;max-width:780px;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
 .sp-win *{box-sizing:border-box}
-.sp-win.open{background:var(--bg);border-color:var(--border);box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.sp-win{position:relative;z-index:1}
+.sp-bg{position:absolute;inset:-24px;pointer-events:none;
+  -webkit-mask-image:linear-gradient(to bottom,transparent,#000 14%,#000 86%,transparent);
+  mask-image:linear-gradient(to bottom,transparent,#000 14%,#000 86%,transparent)}
 
 .sp-body{height:0;opacity:0;overflow:hidden;display:flex;flex-direction:column;transition:height .8s cubic-bezier(.22,1,.36,1),opacity .5s .15s}
 .sp-win.open .sp-body{height:min(56dvh,480px);opacity:1}
 
-.sp-top{height:56px;flex-shrink:0;border-bottom:1px solid var(--border);background:var(--surface);display:flex;align-items:center;padding:0 18px;gap:12px}
-.sp-logo{font-family:'Playfair Display',serif;font-size:20px;font-weight:700;color:var(--green);letter-spacing:-.5px;line-height:1;flex-shrink:0}
-.sp-title{flex:1;min-width:0;padding-left:12px;border-left:1px solid var(--border2);font-family:'Playfair Display',serif;font-style:italic;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 .sp-msgs{flex:1;min-height:0;overflow-y:auto;padding:26px 0 12px;scrollbar-width:none}
 .sp-msgs::-webkit-scrollbar{display:none}
 .sp-wrap{max-width:720px;margin:0 auto 22px;padding:0 20px;animation:sp-rise .22s cubic-bezier(.22,1,.36,1) both}
 .sp-wrap.user{display:flex;justify-content:flex-end}
-.sp-user{background:var(--surface2);border:1px solid var(--border2);border-radius:18px 18px 4px 18px;padding:12px 18px;max-width:72%;font-size:14.5px;line-height:1.65}
+.sp-user{background:#262626;border:none;border-radius:20px;padding:12px 20px;max-width:72%;font-size:14.5px;line-height:1.65}
 .sp-ai-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
 .sp-badge{background:var(--green-dim);border:1px solid rgba(168,204,90,.22);color:var(--green);font-size:9.5px;font-weight:700;letter-spacing:1.8px;padding:3px 9px;border-radius:100px;text-transform:uppercase;flex-shrink:0}
 .sp-line{flex:1;height:1px;background:var(--border)}
-.sp-ai{font-size:14.5px;line-height:1.78}
+.sp-ai{font-size:14.5px;line-height:1.78;text-shadow:0 0 10px #0a0a0a,0 0 4px #0a0a0a}
 .sp-ai p{margin:0 0 12px}
 .sp-ai h3{font-family:'Playfair Display',serif;font-weight:700;font-size:15.5px;margin:16px 0 8px;color:#fff;line-height:1.25}
 .sp-eq{display:block;width:fit-content;max-width:100%;background:var(--surface2);border:1px solid var(--border2);color:var(--green);padding:6px 12px;border-radius:8px;font-family:'Courier New',monospace;font-size:13.5px;margin:0 0 8px}
@@ -139,13 +168,15 @@ const CSS = `
 .sp-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;animation:sp-rise .3s both}
 .sp-act{border:1px solid var(--border2);color:var(--muted);border-radius:999px;padding:7px 16px;font-size:12px;font-weight:600}
 .sp-act.g{border-color:rgba(168,204,90,.4);color:var(--green)}
-.sp-dots{display:flex;align-items:center;gap:6px;padding:4px 0}
+.sp-dots{display:flex;align-items:center;gap:6px;height:24px}
 .sp-dot{width:8px;height:8px;border-radius:50%;background:var(--green);opacity:.3;animation:sp-pulse 1.3s infinite ease-in-out}
 .sp-dot:nth-child(2){animation-delay:.2s}
 .sp-dot:nth-child(3){animation-delay:.4s}
 
 .sp-inbar{flex-shrink:0;padding:16px}
-.sp-frame{display:flex;flex-direction:column;gap:10px;padding:14px 16px 12px;width:100%;background:var(--surface2);border:1.5px solid var(--border2);border-radius:22px;transition:border-color .18s,box-shadow .18s}
+.sp-frame{display:flex;flex-direction:column;gap:10px;padding:14px 16px 12px;width:100%;background:#1c1c1c;border:1px solid #2e2e2e;border-radius:22px;transition:border-color .18s,box-shadow .18s,padding .5s}
+.sp-win:not(.open) .sp-frame{padding:26px 24px 20px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.sp-win:not(.open) .sp-field{min-height:64px;font-size:17px}
 .sp-frame.focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(168,204,90,.07)}
 .sp-field{min-height:24px;font-size:15px;line-height:1.6;white-space:pre-wrap;word-break:break-word;padding:2px 0}
 .sp-ph{color:var(--faint)}
@@ -159,18 +190,21 @@ const CSS = `
 .sp-send.on{opacity:1}
 .sp-send.press{transform:scale(.85)}
 
-.sp-sound{position:absolute;top:18px;right:18px;z-index:2;width:38px;height:38px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.05);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
-.sp-sound:hover{background:rgba(255,255,255,.12)}
+/* divider between the sections */
+.sp-div{position:relative;height:56px;background:#0a0a0a}
+.sp-div-in{position:absolute;left:24px;right:24px;top:0;bottom:0}
+.sp-div svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.sp-div path{fill:none;stroke:#a8cc5a;stroke-width:2;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.sp-div-dot{position:absolute;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#a8cc5a;box-shadow:0 0 12px rgba(168,204,90,.7)}
+
 @keyframes sp-rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 @keyframes sp-pulse{0%,100%{opacity:.2;transform:scale(.85)}50%{opacity:1;transform:scale(1.15)}}
 @keyframes sp-blink{0%,100%{opacity:1}50%{opacity:0}}
 
 @media (max-width:520px){
-  .sp-sec{padding:32px 12px;border-radius:24px 24px 0 0}
+  .sp-stick{padding:0 12px}
   .sp-win{border-radius:18px}
   .sp-win.open .sp-body{height:min(60dvh,460px)}
-  .sp-top{padding:0 14px}
-  .sp-title{font-size:14px}
   .sp-wrap{padding:0 14px}
   .sp-user{max-width:86%;font-size:14px}
   .sp-ai{font-size:14px}
@@ -184,170 +218,151 @@ const CSS = `
 }
 `;
 
+/* Green line between the sections: wavy at first, it straightens out as you scroll
+   down to the chat, and a little dot keeps running along it. */
+function Divider() {
+  const boxRef = useRef(null);
+  const pathRef = useRef(null);
+  const dotRef = useRef(null);
+
+  useEffect(() => {
+    let raf = 0;
+    const MID = 28;
+    const AMP = 14;
+
+    const loop = (now) => {
+      const box = boxRef.current;
+      const path = pathRef.current;
+      const dot = dotRef.current;
+      if (box && path && dot) {
+        const top = box.getBoundingClientRect().top;
+        const amp = AMP * clamp(top / (window.innerHeight * 0.45));
+        const ph = now / 600;
+        const yAt = (x) => MID + amp * Math.sin(x * Math.PI * 6 + ph);
+
+        let d = `M0,${yAt(0).toFixed(1)}`;
+        for (let i = 1; i <= 80; i++) d += ` L${(i * 12.5).toFixed(1)},${yAt(i / 80).toFixed(1)}`;
+        path.setAttribute("d", d);
+
+        const x = (now / 5000) % 1;
+        dot.style.left = `${x * 100}%`;
+        dot.style.top = `${yAt(x) - 6}px`;
+      }
+      raf = requestAnimationFrame(loop);
+    };
+
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  return (
+    <div ref={boxRef} className="sp-div" aria-hidden="true">
+      <div className="sp-div-in">
+        <svg viewBox="0 0 1000 56" preserveAspectRatio="none">
+          <path ref={pathRef} d="M0,28 L1000,28" />
+        </svg>
+        <div ref={dotRef} className="sp-div-dot" />
+      </div>
+    </div>
+  );
+}
+
 export default function Chat() {
   const secRef = useRef(null);
   const msgsRef = useRef(null);
-  const [typed, setTyped] = useState("");
-  const [typing, setTyping] = useState(false);
-  const [pressing, setPressing] = useState(false);
-  const [sent, setSent] = useState(false);
-  const [thinking, setThinking] = useState(false);
-  const [shown, setShown] = useState(0);
-  const [done, setDone] = useState(false);
-  const [soundOn, setSoundOn] = useState(true);
+  const winRef = useRef(null);
+  const [p, setP] = useState(0); // scroll progress, 0 to 1
+  const prev = useRef({ typedN: 0, sent: false, open: false, shown: 0 });
 
+  // Browsers only allow sound after the first tap, click or key press.
   useEffect(() => {
-    const evs = ["pointerdown", "keydown", "touchend"];
+    const evs = ["pointerdown", "click", "keydown", "touchend"];
     evs.forEach((e) => window.addEventListener(e, unlockAudio, { passive: true }));
     return () => evs.forEach((e) => window.removeEventListener(e, unlockAudio));
   }, []);
 
+  // Scroll position -> progress (eased so it feels smooth).
+  // It reads the position every frame, so it works whatever is scrolling
+  // (the window, a wrapper div, or a smooth-scroll library).
   useEffect(() => {
-    let run = 0;
-    let started = false;
+    let raf = 0;
+    let cur = 0;
+    let last = -1;
 
-    function reset() {
-      setTyped("");
-      setTyping(false);
-      setPressing(false);
-      setSent(false);
-      setThinking(false);
-      setShown(0);
-      setDone(false);
-    }
+    const loop = () => {
+      const el = secRef.current;
+      if (el) {
+        const r = el.getBoundingClientRect();
+        const vh = window.innerHeight;
+        const start = vh * 0.45; // starts when the section top reaches 45% of the screen
+        const target = clamp((start - r.top) / (r.height - vh + start));
 
-    async function play(id) {
-      const alive = () => id === run;
-      reset();
-      await wait(600);
-      if (!alive()) return;
-
-      setTyping(true);
-      const qWords = QUESTION.split(" ");
-      for (let i = 1; i <= qWords.length; i++) {
-        setTyped(qWords.slice(0, i).join(" "));
-        playKey();
-        await wait(QUESTION_MS);
-        if (!alive()) return;
-      }
-
-      await wait(550);
-      if (!alive()) return;
-      setPressing(true);
-      playSend();
-      await wait(180);
-      if (!alive()) return;
-      setPressing(false);
-      setTyping(false);
-      setTyped("");
-      setSent(true); // the window opens here
-
-      await wait(EXPAND_MS);
-      if (!alive()) return;
-      setThinking(true);
-
-      await wait(THINK_MS);
-      if (!alive()) return;
-      setThinking(false);
-      playReply();
-
-      for (let i = 1; i <= TOTAL; i++) {
-        setShown(i);
-        if (i % 3 === 0) playWord();
-        await wait(WORD_MS);
-        if (!alive()) return;
-      }
-      setDone(true);
-    }
-
-    // starts when the section covers about 60% of the screen
-    const io = new IntersectionObserver(
-      ([e]) => {
-        if (e.intersectionRatio >= 0.6 && !started) {
-          started = true;
-          run++;
-          play(run);
-        } else if (e.intersectionRatio === 0 && started) {
-          started = false;
-          run++;
-          reset();
+        // Centered on screen once pinned. Before that, the box rests near the top of
+        // the section so it peeks in under the paragraph, then glides to the middle.
+        const w = winRef.current;
+        if (w) {
+          const k = clamp(r.top / (vh * 0.5));
+          const centered = (vh - w.offsetHeight) / 2;
+          w.style.transform = `translateY(${k * (16 - centered)}px)`;
         }
-      },
-      { threshold: [0, 0.6] }
-    );
-    io.observe(secRef.current);
-
-    
-    return () => {
-      run++;
-      io.disconnect();
+        cur += (target - cur) * 0.14;
+        if (Math.abs(target - cur) < 0.0005) cur = target;
+        if (cur !== last) {
+          last = cur;
+          setP(cur);
+        }
+      }
+      raf = requestAnimationFrame(loop);
     };
+
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
   }, []);
+
+  const { typed, typing, pressing, thinking, open, shown, done, sent, typedN } = derive(p);
+
+  // Sounds play whenever something changes, scrolling down or back up.
+  // The question and the reply use the same typing sound.
+  useEffect(() => {
+    const q = prev.current;
+    if (typedN !== q.typedN) playWord();
+    if (sent !== q.sent) playSend();
+    if (open !== q.open) playReply();
+    if (Math.floor(shown / 3) !== Math.floor(q.shown / 3)) playWord();
+    prev.current = { typedN, sent, open, shown };
+  });
 
   useEffect(() => {
     const el = msgsRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [sent, thinking, shown, done]);
+  }, [open, shown, done]);
 
   return (
-    <section ref={secRef} id="explore" className="sp-sec">
-      <style>{CSS}</style>
+    <>
+    <style>{CSS}</style>
+    <Divider />
+    <section ref={secRef} id="explore" className="sp-sec" style={{ height: `${SCROLL_VH}dvh` }}>
 
-      <button
-        type="button"
-        className="sp-sound"
-        aria-label="Toggle sound"
-        onClick={() => {
-          unlockAudio();
-          muted = soundOn;
-          setSoundOn(!soundOn);
-        }}
+      <div className="sp-stick">
+      <div
+        className="sp-bg"
+        aria-hidden="true"
+        style={{ opacity: BG_OPACITY }}
       >
-        <svg {...ico({ width: 16, height: 16 })}>
-          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-          {soundOn ? (
-            <>
-              <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-              <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-            </>
-          ) : (
-            <>
-              <line x1="23" y1="9" x2="17" y2="15" />
-              <line x1="17" y1="9" x2="23" y2="15" />
-            </>
-          )}
-        </svg>
-      </button>
-
-      <div className={`sp-win ${sent ? "open" : ""}`}>
-        {/* this part is hidden until the question is sent, then it opens */}
+        <AsciiBackground showWord={false} />
+      </div>
+      <div ref={winRef} className={`sp-win ${open ? "open" : ""}`}>
+        {/* hidden until the answer starts, then it opens */}
         <div className="sp-body">
-          <div className="sp-top">
-            <div className="sp-logo">sPutta</div>
-            <div className="sp-title">{QUESTION}</div>
-          </div>
-
           <div ref={msgsRef} className="sp-msgs">
-            {sent && (
+            {open && (
               <div className="sp-wrap user">
                 <div className="sp-user">{QUESTION}</div>
               </div>
             )}
 
-            {thinking && (
-              <div className="sp-wrap">
-                <div className="sp-dots">
-                  <div className="sp-dot" /><div className="sp-dot" /><div className="sp-dot" />
-                </div>
-              </div>
-            )}
-
             {shown > 0 && (
               <div className="sp-wrap">
-                <div className="sp-ai-head">
-                  <div className="sp-badge">Simple</div>
-                  <div className="sp-line" />
-                </div>
                 <div className="sp-ai">{renderReply(shown)}</div>
                 {done && (
                   <>
@@ -372,6 +387,10 @@ export default function Chat() {
                   {typed}
                   {typing && <span className="sp-caret" />}
                 </>
+              ) : thinking ? (
+                <div className="sp-dots">
+                  <div className="sp-dot" /><div className="sp-dot" /><div className="sp-dot" />
+                </div>
               ) : (
                 <span className="sp-ph">
                   Ask anything, or type / for a skill, or attach a file...
@@ -403,6 +422,8 @@ export default function Chat() {
           </div>
         </div>
       </div>
+      </div>
     </section>
+    </>
   );
 }
