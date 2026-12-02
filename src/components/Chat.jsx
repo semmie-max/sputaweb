@@ -1,33 +1,78 @@
 import { useEffect, useRef, useState } from "react";
 
 /* ---------- EDIT THESE ---------- */
-const QUESTION = "Solve 2x + 5 = 17";
+const QUESTION = "Solve y'' + 4y' + 13y = 0, y(0) = 2, y'(0) = -1";
 
 /* t: "p" paragraph, "h" step title, "eq" equation line, "ans" final answer */
 const REPLY = [
-  { t: "p", x: "Think of this equation like a balance scale. Both sides must always weigh the same, so whatever we do to one side, we do to the other. Our job is to get x all alone." },
-  { t: "h", x: "Step 1: Get rid of the 5" },
-  { t: "p", x: "Right now, 5 is added to the 2x. To cancel an adding, we take away. So we take 5 from both sides." },
-  { t: "eq", x: "2x + 5 − 5 = 17 − 5" },
-  { t: "eq", x: "2x = 12" },
-  { t: "h", x: "Step 2: Get rid of the 2" },
-  { t: "p", x: "The 2 is multiplying x, which means 2 groups of x make 12. To cancel multiplying, we share equally. So we divide both sides by 2." },
-  { t: "eq", x: "2x ÷ 2 = 12 ÷ 2" },
-  { t: "eq", x: "x = 6" },
+  { t: "p", x: "This describes a spring that bounces but slowly loses energy, like a car's shock absorber. Here y is where the spring is, y′ is how fast it moves, and y″ is how fast that speed changes. We want a rule that tells us exactly where the spring is at any time x." },
+  { t: "h", x: "Step 1: Guess the shape" },
+  { t: "p", x: "Springs like this follow the shape e^(rx). Put that guess in and every term shares e^(rx), so we can cancel it and only r is left to find." },
+  { t: "eq", x: "r² + 4r + 13 = 0" },
+  { t: "h", x: "Step 2: Find r" },
+  { t: "p", x: "Use the quadratic formula." },
+  { t: "eq", x: "r = (−4 ± √(16 − 52)) / 2" },
+  { t: "eq", x: "r = (−4 ± √−36) / 2" },
+  { t: "eq", x: "r = −2 ± 3i" },
+  { t: "p", x: "A square root of a negative number gives i, and that is the sign of bouncing. The −2 means the bounce fades away. The 3 means how fast it wiggles." },
+  { t: "h", x: "Step 3: Write the general answer" },
+  { t: "eq", x: "y = e^(−2x) (A cos 3x + B sin 3x)" },
+  { t: "h", x: "Step 4: Use the starting facts" },
+  { t: "p", x: "At x = 0, e⁰ = 1, cos 0 = 1 and sin 0 = 0. So y(0) = 2 gives A straight away." },
+  { t: "eq", x: "A = 2" },
+  { t: "p", x: "Now take the derivative of y and put in x = 0." },
+  { t: "eq", x: "y′(0) = −2A + 3B = −1" },
+  { t: "eq", x: "−4 + 3B = −1" },
+  { t: "eq", x: "B = 1" },
   { t: "h", x: "Quick check" },
-  { t: "p", x: "Put 6 back in the first equation: 2 × 6 + 5 = 12 + 5 = 17. It matches, so we got it right." },
-  { t: "ans", x: "Answer: x = 6" },
+  { t: "p", x: "At x = 0 the answer gives 2 × 1 + 0 = 2, which matches y(0). The speed gives −4 + 3 = −1, which matches y′(0). Both starting facts fit, so we got it right." },
+  { t: "ans", x: "Answer: y = e^(−2x) (2 cos 3x + sin 3x)" },
 ];
 
-const TYPE_MS = 65; // time per typed letter
+const QUESTION_MS = 140; // time per typed word in the question
 const WORD_MS = 45; // time per reply word
 const EXPAND_MS = 850; // wait for the window to open before the dots show
 const THINK_MS = 1300; // dots before the reply starts
 
-/* Sound hooks: put your audio calls inside these later */
-const playKey = () => {};
-const playSend = () => {};
-const playReply = () => {};
+/* Sounds */
+let actx = null;
+let muted = false;
+
+function unlockAudio() {
+  if (!actx) {
+    const A = window.AudioContext || window.webkitAudioContext;
+    if (A) actx = new A();
+  }
+  if (actx && actx.state === "suspended") actx.resume();
+}
+
+function tone({ f = 800, f2, dur = 0.05, type = "square", vol = 0.05, delay = 0 }) {
+  if (muted || !actx || actx.state !== "running") return;
+  const t = actx.currentTime + delay;
+  const o = actx.createOscillator();
+  const g = actx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f, t);
+  if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g);
+  g.connect(actx.destination);
+  o.start(t);
+  o.stop(t + dur + 0.02);
+}
+
+const playKey = () =>
+  tone({ f: 1400 + Math.random() * 500, f2: 500, dur: 0.035, type: "square", vol: 0.03 });
+const playSend = () => {
+  tone({ f: 500, f2: 900, dur: 0.12, type: "sine", vol: 0.08 });
+  tone({ f: 900, f2: 1400, dur: 0.12, type: "sine", vol: 0.06, delay: 0.08 });
+};
+const playReply = () => {
+  tone({ f: 660, dur: 0.18, type: "sine", vol: 0.07 });
+  tone({ f: 990, dur: 0.28, type: "sine", vol: 0.06, delay: 0.1 });
+};
+const playWord = () => tone({ f: 2200, dur: 0.02, type: "sine", vol: 0.012 });
 /* -------------------------------- */
 
 const BLOCKS = REPLY.map((b) => ({ ...b, words: b.x.split(" ") }));
@@ -114,6 +159,8 @@ const CSS = `
 .sp-send.on{opacity:1}
 .sp-send.press{transform:scale(.85)}
 
+.sp-sound{position:absolute;top:18px;right:18px;z-index:2;width:38px;height:38px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.05);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.sp-sound:hover{background:rgba(255,255,255,.12)}
 @keyframes sp-rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 @keyframes sp-pulse{0%,100%{opacity:.2;transform:scale(.85)}50%{opacity:1;transform:scale(1.15)}}
 @keyframes sp-blink{0%,100%{opacity:1}50%{opacity:0}}
@@ -147,6 +194,13 @@ export default function Chat() {
   const [thinking, setThinking] = useState(false);
   const [shown, setShown] = useState(0);
   const [done, setDone] = useState(false);
+  const [soundOn, setSoundOn] = useState(true);
+
+  useEffect(() => {
+    const evs = ["pointerdown", "keydown", "touchend"];
+    evs.forEach((e) => window.addEventListener(e, unlockAudio, { passive: true }));
+    return () => evs.forEach((e) => window.removeEventListener(e, unlockAudio));
+  }, []);
 
   useEffect(() => {
     let run = 0;
@@ -169,10 +223,11 @@ export default function Chat() {
       if (!alive()) return;
 
       setTyping(true);
-      for (let i = 1; i <= QUESTION.length; i++) {
-        setTyped(QUESTION.slice(0, i));
+      const qWords = QUESTION.split(" ");
+      for (let i = 1; i <= qWords.length; i++) {
+        setTyped(qWords.slice(0, i).join(" "));
         playKey();
-        await wait(TYPE_MS + Math.random() * 55);
+        await wait(QUESTION_MS);
         if (!alive()) return;
       }
 
@@ -198,6 +253,7 @@ export default function Chat() {
 
       for (let i = 1; i <= TOTAL; i++) {
         setShown(i);
+        if (i % 3 === 0) playWord();
         await wait(WORD_MS);
         if (!alive()) return;
       }
@@ -236,6 +292,32 @@ export default function Chat() {
   return (
     <section ref={secRef} id="explore" className="sp-sec">
       <style>{CSS}</style>
+
+      <button
+        type="button"
+        className="sp-sound"
+        aria-label="Toggle sound"
+        onClick={() => {
+          unlockAudio();
+          muted = soundOn;
+          setSoundOn(!soundOn);
+        }}
+      >
+        <svg {...ico({ width: 16, height: 16 })}>
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+          {soundOn ? (
+            <>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+            </>
+          ) : (
+            <>
+              <line x1="23" y1="9" x2="17" y2="15" />
+              <line x1="17" y1="9" x2="23" y2="15" />
+            </>
+          )}
+        </svg>
+      </button>
 
       <div className={`sp-win ${sent ? "open" : ""}`}>
         {/* this part is hidden until the question is sent, then it opens */}
