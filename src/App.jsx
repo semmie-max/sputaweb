@@ -1,13 +1,17 @@
 import AsciiHero from "./components/AsciiHero";
 import Dissolve from "./components/Dissolve";
 import Explain from "./components/Explain";
+import Chat from "./components/Chat";
 
 export default function App() {
   return (
     <>
       <AsciiHero />
       <Dissolve />
-      <Explain />
+      <div className="relative">
+        <Explain />
+        <Chat />
+      </div>
     </>
   );
 }
