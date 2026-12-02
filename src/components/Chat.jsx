@@ -47,6 +47,11 @@ let actx = null;
 let master = null;
 
 function unlockAudio() {
+  // iPhone: let Web Audio play even when the silent switch is on (Safari 16.4+)
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = "playback";
+  } catch (e) {}
+
   if (!actx) {
     const A = window.AudioContext || window.webkitAudioContext;
     if (A) {
@@ -56,9 +61,15 @@ function unlockAudio() {
       master.gain.value = 1.8; // overall loudness
       master.connect(comp);
       comp.connect(actx.destination);
+
+      // play one silent sample inside the tap, which fully unlocks audio on iOS
+      const src = actx.createBufferSource();
+      src.buffer = actx.createBuffer(1, 1, 22050);
+      src.connect(actx.destination);
+      src.start(0);
     }
   }
-  if (actx && actx.state === "suspended") actx.resume();
+  if (actx && actx.state !== "running") actx.resume();
 }
 
 function tone({ f = 800, f2, dur = 0.05, type = "square", vol = 0.05, delay = 0 }) {

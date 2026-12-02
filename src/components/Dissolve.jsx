@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 const GLYPHS = "4R@%#=+*-";
 const BG = "#0a0a0a";
 const CELL = 12;
-const BAND = 0.1;
+const BAND = 0.05;
 
 export default function Dissolve() {
   const marker = useRef(null);
