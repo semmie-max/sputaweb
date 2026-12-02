@@ -24,3 +24,13 @@ body {
 canvas {
   display: block;
 }
+
+html,
+body {
+  scrollbar-width: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+  display: none;
+}
